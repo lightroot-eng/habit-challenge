@@ -37,8 +37,14 @@
       <p class="hint" id="who" style="margin:0 0 4px"></p>
       <p class="habit" id="habitText"></p>
       <button class="link hidden" id="habitEdit" type="button" style="padding-left:0">습관 고치기</button>
+      <input type="file" id="photo" accept="image/*" capture="environment" class="hidden">
+      <div id="previewBox" class="hidden">
+        <img id="preview" class="preview" alt="올릴 사진 미리보기">
+        <button class="link" id="retakeBtn" type="button">다시 찍기</button>
+      </div>
       <button class="primary big" id="checkBtn" type="button"></button>
-      <div style="text-align:center"><button class="link hidden" id="undoBtn" type="button">잘못 눌렀어요 (오늘 인증 취소)</button></div>
+      <p class="hint" id="photoHint">습관을 지킨 모습을 찍어 올려요. 얼굴이나 다른 사람은 나오지 않게 찍어요. 사진은 선생님만 볼 수 있어요.</p>
+      <div style="text-align:center"><button class="link hidden" id="undoBtn" type="button">잘못 올렸어요 (오늘 인증 취소)</button></div>
     </div>
 
     <div class="stats">
@@ -68,6 +74,32 @@ var KEY = 'habit-login';
 var auth = null;   // {no, token} (로그인 직전에만 {no, pin})
 var state = null;
 var busy = false;
+var photo = '';    // 올리기 전 사진 (base64)
+
+function clearPhoto() {
+  photo = '';
+  $('photo').value = '';
+  $('preview').removeAttribute('src');
+}
+
+// 긴 변 1280px JPEG 로 줄임. 다시 그리므로 위치 정보 같은 사진 속 기록도 빠짐
+function shrink(file) {
+  return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      var k = Math.min(1, 1280 / Math.max(img.width, img.height));
+      var c = document.createElement('canvas');
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('사진을 읽지 못했어요. 다시 골라 주세요.')); };
+    img.src = url;
+  });
+}
 
 function saved() {
   try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; }
@@ -123,7 +155,10 @@ function render(editing) {
   var btn = $('checkBtn');
   if (s.today < s.start) btn.textContent = md(s.start) + '부터 인증할 수 있어요';
   else if (s.today > s.end) btn.textContent = '챌린지가 끝났어요';
-  else btn.textContent = done ? '✓ 오늘 인증 완료' : '오늘 해냈어요!';
+  else btn.textContent = done ? '✓ 오늘 인증 완료' : (photo ? '이 사진으로 인증하기' : '📷 사진 찍고 인증하기');
+  if (done || !running) clearPhoto();
+  show('previewBox', !!photo);
+  show('photoHint', running && !done);
   btn.className = 'primary big' + (done ? ' done' : '');
   btn.disabled = done || !running;
   show('undoBtn', done && running);
@@ -159,6 +194,7 @@ function drawCalendar(s) {
 
 function logout(keepMsg) {
   auth = null; state = null;
+  clearPhoto();
   show('loginBox', true);
   show('habitBox', false);
   show('mainBox', false);
@@ -187,8 +223,25 @@ $('habitBox').addEventListener('submit', async function (ev) {
 $('habitCancel').addEventListener('click', function () { setMsg(''); render(); });
 $('habitEdit').addEventListener('click', function () { render(true); });
 $('checkBtn').addEventListener('click', async function () {
-  if (await call({ action: 'check' }, $('checkBtn'))) render();
-  else if (state) render();
+  if (busy) return;
+  if (!photo) { $('photo').click(); return; }
+  var sent = await call({ action: 'check', photo: photo.split(',')[1] }, $('checkBtn'));
+  if (sent) clearPhoto();
+  if (state) render();
+});
+$('retakeBtn').addEventListener('click', function () { $('photo').click(); });
+$('photo').addEventListener('change', async function () {
+  var file = $('photo').files[0];
+  if (!file) return;
+  try {
+    photo = await shrink(file);
+    $('preview').src = photo;
+    setMsg('');
+    if (state) render();
+  } catch (e) {
+    clearPhoto();
+    setMsg(e.message, true);
+  }
 });
 $('undoBtn').addEventListener('click', async function () {
   if (await call({ action: 'uncheck' }, $('undoBtn'))) render();
