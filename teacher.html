@@ -29,6 +29,7 @@
     <div class="card">
       <div class="table-wrap"><table id="table"></table></div>
       <p class="hint">왼쪽에 노란 줄이 있는 학생은 오늘 아직 인증하지 않았어요. 표는 옆으로 밀어 볼 수 있어요.</p>
+      <p class="hint">사진 보기는 시트 주인의 구글 계정으로 로그인한 브라우저에서 열려요. 지난 사진은 드라이브의 앱/습관챌린지_1/인증 폴더에 있어요.</p>
       <button class="primary" id="reloadBtn" type="button">새로 고침</button>
     </div>
   </div>
@@ -73,7 +74,7 @@ function render(data) {
   var table = $('table');
   table.textContent = '';
   var head = el('tr');
-  ['학번', '이름', '오늘'].forEach(function (t) { head.appendChild(el('th', '', t)); });
+  ['학번', '이름', '오늘', '사진'].forEach(function (t) { head.appendChild(el('th', '', t)); });
   head.appendChild(el('th', 'left', '습관'));
   ['연속', '합계'].forEach(function (t) { head.appendChild(el('th', '', t)); });
   for (var w = 0; w < weekCount; w++) head.appendChild(el('th', '', (w + 1) + '주'));
@@ -85,6 +86,15 @@ function render(data) {
     tr.appendChild(el('td', '', s.no));
     tr.appendChild(el('td', '', s.name));
     tr.appendChild(el('td', s.today ? 'ok' : '', s.today ? '✓' : ''));
+    var cell = el('td', '');
+    if (s.photo) {
+      var link = el('a', '', '보기');
+      link.href = 'https://drive.google.com/file/d/' + encodeURIComponent(s.photo) + '/view';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      cell.appendChild(link);
+    }
+    tr.appendChild(cell);
     tr.appendChild(el('td', 'left', s.habit || '-'));
     tr.appendChild(el('td', '', String(s.streak)));
     tr.appendChild(el('td', '', String(s.total)));
