@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>작은 습관 챌린지</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">작은 습관 챌린지</h1>
+    <p id="sub"></p>
+  </header>
+
+  <form id="loginBox" class="card">
+    <label for="no">번호</label>
+    <input type="text" id="no" inputmode="numeric" maxlength="3" placeholder="우리 반 번호" autocomplete="off">
+    <label for="pin">확인 번호</label>
+    <input type="password" id="pin" inputmode="numeric" maxlength="12" placeholder="선생님께 받은 번호" autocomplete="off">
+    <label class="check"><input type="checkbox" id="remember"> 내 휴대폰이에요. 다음부터 바로 들어가기</label>
+    <button class="primary" id="loginBtn" type="submit">들어가기</button>
+  </form>
+
+  <form id="habitBox" class="card hidden">
+    <h2>내가 지킬 작은 습관</h2>
+    <textarea id="habit" maxlength="40" placeholder="예) 자기 전 책 10쪽 읽기"></textarea>
+    <p class="hint">현실적으로 지킬 수 있는 것 하나만 적어요. 몸무게나 식사량을 줄이는 습관은 받지 않아요.</p>
+    <p class="hint" id="habitRule"></p>
+    <button class="primary" id="habitBtn" type="submit">이 습관으로 정하기</button>
+    <button class="link hidden" id="habitCancel" type="button">그대로 두기</button>
+  </form>
+
+  <div id="mainBox" class="hidden">
+    <div class="card">
+      <p class="hint" id="who" style="margin:0 0 4px"></p>
+      <p class="habit" id="habitText"></p>
+      <button class="link hidden" id="habitEdit" type="button" style="padding-left:0">습관 고치기</button>
+      <button class="primary big" id="checkBtn" type="button"></button>
+      <div style="text-align:center"><button class="link hidden" id="undoBtn" type="button">잘못 눌렀어요 (오늘 인증 취소)</button></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b id="streak">0</b><span>연속 일수</span></div>
+      <div class="stat"><b id="total">0</b><span>성공한 날</span></div>
+      <div class="stat"><b id="okWeeks">0</b><span>성공한 주</span></div>
+    </div>
+
+    <div class="card">
+      <h2 id="calTitle">내 달력</h2>
+      <div class="cal" id="cal"></div>
+      <p class="hint" id="goalHint"></p>
+    </div>
+  </div>
+
+  <div class="msg hidden" id="msg" role="status"></div>
+  <div class="foot">
+    <button class="link hidden" id="logoutBtn" type="button">로그아웃</button>
+    <div>제작: 문화고 이명근</div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+var KEY = 'habit-login';
+var auth = null;   // {no, token} (로그인 직전에만 {no, pin})
+var state = null;
+var busy = false;
+
+function saved() {
+  try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; }
+}
+function store(v) {
+  try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) {}
+}
+
+// 서버 요청 하나를 처리하는 공통 흐름
+async function call(body, button) {
+  if (busy) return false;
+  busy = true;
+  if (button) button.disabled = true;
+  setMsg('잠시만 기다려 주세요…');
+  try {
+    state = await api(Object.assign({}, body, auth));
+    setMsg('');
+    return true;
+  } catch (e) {
+    setMsg(e.message, true);
+    if (e.code === 'auth') { store(null); logout(true); }
+    return false;
+  } finally {
+    busy = false;
+    if (button) button.disabled = false;
+  }
+}
+
+function render(editing) {
+  var s = state;
+  $('title').textContent = s.title;
+  $('sub').textContent = [s.className, md(s.start) + ' ~ ' + md(s.end)].filter(Boolean).join(' · ');
+  var needHabit = !s.habit || editing;
+  show('loginBox', false);
+  show('habitBox', needHabit);
+  show('mainBox', !needHabit);
+  show('logoutBtn', true);
+  if (needHabit) {
+    $('habit').value = s.habit || '';
+    $('habitRule').textContent = s.today < s.start
+      ? md(s.start) + ' 시작 전까지는 고칠 수 있어요.'
+      : '챌린지 중에는 한 번 정하면 바꿀 수 없어요.';
+    show('habitCancel', !!s.habit);
+    return;
+  }
+
+  $('who').textContent = s.no + '번 ' + s.name + ' · 내 습관';
+  $('habitText').textContent = s.habit;
+  show('habitEdit', s.today < s.start);
+
+  var done = s.days.indexOf(s.today) >= 0;
+  var running = s.today >= s.start && s.today <= s.end;
+  var btn = $('checkBtn');
+  if (s.today < s.start) btn.textContent = md(s.start) + '부터 인증할 수 있어요';
+  else if (s.today > s.end) btn.textContent = '챌린지가 끝났어요';
+  else btn.textContent = done ? '✓ 오늘 인증 완료' : '오늘 해냈어요!';
+  btn.className = 'primary big' + (done ? ' done' : '');
+  btn.disabled = done || !running;
+  show('undoBtn', done && running);
+
+  $('streak').textContent = s.streak;
+  $('total').textContent = s.days.length;
+  $('okWeeks').textContent = s.weeks.filter(function (w) { return w.success; }).length + '/' + s.weeks.length;
+  $('goalHint').textContent = '한 주에 ' + s.goal + '일 이상 하면 그 주는 성공이에요. 이 달력은 나와 선생님만 볼 수 있어요.';
+  drawCalendar(s);
+}
+
+function drawCalendar(s) {
+  var cal = $('cal');
+  cal.textContent = '';
+  for (var i = 0; i < 7; i++) cal.appendChild(el('div', 'dow', weekday(addDays(s.start, i))));
+  cal.appendChild(el('div', 'dow', '주'));
+  s.weeks.forEach(function (w) {
+    for (var i = 0; i < 7; i++) {
+      var d = addDays(w.from, i);
+      if (d > w.to) { cal.appendChild(el('div', 'd blank')); continue; }
+      var cls = 'd';
+      var on = s.days.indexOf(d) >= 0;
+      if (on) cls += ' on';
+      else if (d > s.today) cls += ' future';
+      if (d === s.today) cls += ' today';
+      var cell = el('div', cls, String(Number(d.slice(8))));
+      cell.setAttribute('aria-label', md(d) + (on ? ' 성공' : ''));
+      cal.appendChild(cell);
+    }
+    cal.appendChild(el('div', 'wk' + (w.success ? ' ok' : ''), w.count + '/' + w.goal + (w.success ? ' ★' : '')));
+  });
+}
+
+function logout(keepMsg) {
+  auth = null; state = null;
+  show('loginBox', true);
+  show('habitBox', false);
+  show('mainBox', false);
+  show('logoutBtn', false);
+  $('pin').value = '';
+  if (!keepMsg) setMsg('');
+}
+
+$('loginBox').addEventListener('submit', async function (ev) {
+  ev.preventDefault();
+  auth = { no: $('no').value.trim(), pin: $('pin').value.trim() };
+  if (!auth.no || !auth.pin) { setMsg('번호와 확인 번호를 적어 주세요.', true); return; }
+  var keep = $('remember').checked;
+  if (await call({ action: 'login' }, $('loginBtn'))) {
+    auth = { no: state.no, token: state.token };   // 확인 번호는 저장하지 않음
+    $('pin').value = '';
+    store(keep ? auth : null);
+    render();
+  }
+});
+
+$('habitBox').addEventListener('submit', async function (ev) {
+  ev.preventDefault();
+  if (await call({ action: 'habit', habit: $('habit').value }, $('habitBtn'))) render();
+});
+$('habitCancel').addEventListener('click', function () { setMsg(''); render(); });
+$('habitEdit').addEventListener('click', function () { render(true); });
+$('checkBtn').addEventListener('click', async function () {
+  if (await call({ action: 'check' }, $('checkBtn'))) render();
+  else if (state) render();
+});
+$('undoBtn').addEventListener('click', async function () {
+  if (await call({ action: 'uncheck' }, $('undoBtn'))) render();
+});
+$('logoutBtn').addEventListener('click', function () { store(null); $('no').value = ''; logout(); });
+
+// 날짜가 바뀐 뒤 화면을 다시 열면 새로 불러옴
+document.addEventListener('visibilitychange', async function () {
+  if (document.visibilityState !== 'visible' || !auth || !state || busy) return;
+  if (!$('mainBox').classList.contains('hidden') && await call({ action: 'login' })) render();
+});
+
+(async function start() {
+  var v = saved();
+  if (v) {
+    auth = v;
+    $('no').value = v.no;
+    if (await call({ action: 'login' })) { render(); return; }
+    auth = null;
+    return;
+  }
+  try {
+    var info = await api({ action: 'info' });
+    $('title').textContent = info.title;
+    $('sub').textContent = [info.className, md(info.start) + ' ~ ' + md(info.end)].filter(Boolean).join(' · ');
+  } catch (e) {
+    setMsg(e.message, true);
+  }
+})();
+</script>
+</body>
+</html>

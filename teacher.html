@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>습관 챌린지 현황 (교사용)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap wide">
+  <header>
+    <h1>챌린지 현황</h1>
+    <p id="sub">교사용</p>
+  </header>
+
+  <form id="loginBox" class="card">
+    <label for="pw">교사 비밀번호</label>
+    <input type="password" id="pw" autocomplete="current-password">
+    <button class="primary" id="loginBtn" type="submit">현황 보기</button>
+  </form>
+
+  <div id="board" class="hidden">
+    <div class="stats">
+      <div class="stat"><b id="sToday">0</b><span>오늘 인증</span></div>
+      <div class="stat"><b id="sNone">0</b><span>습관 안 적음</span></div>
+      <div class="stat"><b id="sWeek">0</b><span id="sWeekLabel">이번 주 성공</span></div>
+    </div>
+    <div class="card">
+      <div class="table-wrap"><table id="table"></table></div>
+      <p class="hint">왼쪽에 노란 줄이 있는 학생은 오늘 아직 인증하지 않았어요. 표는 옆으로 밀어 볼 수 있어요.</p>
+      <button class="primary" id="reloadBtn" type="button">새로 고침</button>
+    </div>
+  </div>
+
+  <div class="msg hidden" id="msg" role="status"></div>
+</div>
+
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+var password = '';   // 저장하지 않고 화면이 열려 있는 동안만 기억
+
+async function load(button) {
+  button.disabled = true;
+  setMsg('불러오는 중…');
+  try {
+    render(await api({ action: 'teacher', password: password }));
+    setMsg('');
+  } catch (e) {
+    setMsg(e.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function render(data) {
+  show('loginBox', false);
+  show('board', true);
+  $('sub').textContent = [data.className, md(data.start) + ' ~ ' + md(data.end), '오늘 ' + md(data.today)].filter(Boolean).join(' · ');
+
+  var list = data.students;
+  // 지금 주차 (시작 전이면 1주차, 끝난 뒤면 마지막 주)
+  var weekCount = list.length ? list[0].weeks.length : 0;
+  var now = 0;
+  for (var i = 0; i < weekCount; i++) if (data.today >= list[0].weeks[i].from) now = i;
+
+  $('sToday').textContent = list.filter(function (s) { return s.today; }).length + '/' + list.length;
+  $('sNone').textContent = list.filter(function (s) { return !s.habit; }).length;
+  $('sWeek').textContent = list.filter(function (s) { return s.weeks[now] && s.weeks[now].success; }).length;
+  $('sWeekLabel').textContent = (now + 1) + '주차 성공';
+
+  var table = $('table');
+  table.textContent = '';
+  var head = el('tr');
+  ['번호', '이름', '오늘'].forEach(function (t) { head.appendChild(el('th', '', t)); });
+  head.appendChild(el('th', 'left', '습관'));
+  ['연속', '합계'].forEach(function (t) { head.appendChild(el('th', '', t)); });
+  for (var w = 0; w < weekCount; w++) head.appendChild(el('th', '', (w + 1) + '주'));
+  table.appendChild(head);
+
+  var running = data.today >= data.start && data.today <= data.end;
+  list.forEach(function (s) {
+    var tr = el('tr', running && !s.today ? 'notyet' : '');
+    tr.appendChild(el('td', '', s.no));
+    tr.appendChild(el('td', '', s.name));
+    tr.appendChild(el('td', s.today ? 'ok' : '', s.today ? '✓' : ''));
+    tr.appendChild(el('td', 'left', s.habit || '-'));
+    tr.appendChild(el('td', '', String(s.streak)));
+    tr.appendChild(el('td', '', String(s.total)));
+    s.weeks.forEach(function (w) { tr.appendChild(el('td', w.success ? 'ok' : '', w.count + (w.success ? ' ★' : ''))); });
+    table.appendChild(tr);
+  });
+}
+
+$('loginBox').addEventListener('submit', function (ev) {
+  ev.preventDefault();
+  password = $('pw').value.trim();
+  if (password) load($('loginBtn'));
+});
+$('reloadBtn').addEventListener('click', function () { load($('reloadBtn')); });
+</script>
+</body>
+</html>
