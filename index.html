@@ -15,8 +15,8 @@
   </header>
 
   <form id="loginBox" class="card">
-    <label for="no">번호</label>
-    <input type="text" id="no" inputmode="numeric" maxlength="3" placeholder="우리 반 번호" autocomplete="off">
+    <label for="no">학번</label>
+    <input type="text" id="no" inputmode="numeric" maxlength="8" placeholder="내 학번" autocomplete="off">
     <label for="pin">확인 번호</label>
     <input type="password" id="pin" inputmode="numeric" maxlength="12" placeholder="선생님께 받은 번호" autocomplete="off">
     <label class="check"><input type="checkbox" id="remember"> 내 휴대폰이에요. 다음부터 바로 들어가기</label>
@@ -114,7 +114,7 @@ function render(editing) {
     return;
   }
 
-  $('who').textContent = s.no + '번 ' + s.name + ' · 내 습관';
+  $('who').textContent = s.no + ' ' + s.name + ' · 내 습관';
   $('habitText').textContent = s.habit;
   show('habitEdit', s.today < s.start);
 
@@ -170,7 +170,7 @@ function logout(keepMsg) {
 $('loginBox').addEventListener('submit', async function (ev) {
   ev.preventDefault();
   auth = { no: $('no').value.trim(), pin: $('pin').value.trim() };
-  if (!auth.no || !auth.pin) { setMsg('번호와 확인 번호를 적어 주세요.', true); return; }
+  if (!auth.no || !auth.pin) { setMsg('학번과 확인 번호를 적어 주세요.', true); return; }
   var keep = $('remember').checked;
   if (await call({ action: 'login' }, $('loginBtn'))) {
     auth = { no: state.no, token: state.token };   // 확인 번호는 저장하지 않음
