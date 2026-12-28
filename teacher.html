@@ -73,7 +73,7 @@ function render(data) {
   var table = $('table');
   table.textContent = '';
   var head = el('tr');
-  ['번호', '이름', '오늘'].forEach(function (t) { head.appendChild(el('th', '', t)); });
+  ['학번', '이름', '오늘'].forEach(function (t) { head.appendChild(el('th', '', t)); });
   head.appendChild(el('th', 'left', '습관'));
   ['연속', '합계'].forEach(function (t) { head.appendChild(el('th', '', t)); });
   for (var w = 0; w < weekCount; w++) head.appendChild(el('th', '', (w + 1) + '주'));
