@@ -36,6 +36,7 @@ button { font-family:inherit; cursor:pointer; }
 .cal .wk.ok { color:var(--main); font-weight:700; }
 .msg { margin-top:12px; padding:12px; border-radius:10px; font-size:14px; background:var(--main-soft); color:var(--main); }
 .msg.err { background:var(--err-soft); color:var(--err); }
+.preview { display:block; width:100%; max-height:320px; object-fit:contain; margin-top:12px; border-radius:12px; background:#f0f2f1; }
 .hidden { display:none !important; }
 .foot { text-align:center; margin-top:18px; color:var(--muted); font-size:12px; }
 .table-wrap { overflow-x:auto; }
